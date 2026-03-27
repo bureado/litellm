@@ -9,6 +9,9 @@ packages = [
     { include = "litellm" },
     { include = "litellm/py.typed"},
 ]
+# Explicitly exclude .pth files - these execute on Python interpreter startup
+# and were used as an attack vector in PYSEC-2026-2
+exclude = ["*.pth", "**/*.pth"]
 
 [tool.poetry.urls]
 homepage = "https://litellm.ai"

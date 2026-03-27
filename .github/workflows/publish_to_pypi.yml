@@ -90,6 +90,8 @@ jobs:
       id-token: write
       contents: read
     environment: pypi-publish
+    outputs:
+      hashes: ${{ steps.hash.outputs.hashes }}
 
     steps:
       - name: Checkout repo
@@ -110,6 +112,12 @@ jobs:
         run: |
           rm -rf build dist
           python -m build
+
+      - name: Generate artifact hashes for SLSA provenance
+        id: hash
+        run: |
+          cd dist
+          echo "hashes=$(sha256sum * | base64 -w0)" >> "$GITHUB_OUTPUT"
 
       - name: Verify build artifacts
         env:
@@ -132,5 +140,33 @@ jobs:
           pip install twine==6.2.0
           twine check dist/*
 
+      - name: Sign packages with Sigstore
+        uses: sigstore/gh-action-sigstore-python@f514d46b907ebcd5bedc05145c03b69c1edd8b46 # v3.0.0
+        with:
+          inputs: ./dist/*
+
       - name: Publish to PyPI
         uses: pypa/gh-action-pypi-publish@ed0c53931b1dc9bd32cbe73a98c7f6766f8a527e # v1.13.0
+
+      - name: Upload signing artifacts
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: sigstore-signatures-${{ needs.preflight-checks.outputs.version }}
+          path: |
+            dist/*.sigstore.json
+          retention-days: 90
+
+  # Generate SLSA provenance for supply chain security
+  # See: https://slsa.dev/
+  provenance:
+    name: Generate SLSA Provenance
+    needs: [preflight-checks, publish-litellm]
+    if: needs.preflight-checks.outputs.needs_publish == 'true'
+    permissions:
+      actions: read
+      id-token: write
+      contents: write
+    uses: slsa-framework/slsa-github-generator/.github/workflows/generator_generic_slsa3.yml@v2.1.0
+    with:
+      base64-subjects: "${{ needs.publish-litellm.outputs.hashes }}"
+      upload-assets: true

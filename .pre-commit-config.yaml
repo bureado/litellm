@@ -1,4 +1,16 @@
 repos:
+# Secrets detection - prevents accidental credential commits
+# Added in response to PYSEC-2026-2 supply chain attack
+-   repo: https://github.com/gitleaks/gitleaks
+    rev: v8.24.0
+    hooks:
+      - id: gitleaks
+        name: gitleaks
+        description: Detect hardcoded secrets in git commits
+        entry: gitleaks git --pre-commit --redact --staged --verbose
+        language: golang
+        pass_filenames: false
+
 -   repo: local
     hooks:
     -   id: pyright

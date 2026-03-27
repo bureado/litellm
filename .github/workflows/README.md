@@ -18,8 +18,13 @@ A GitHub workflow to manually publish LiteLLM packages to PyPI with a specified 
 
 ## Prerequisites
 
-Make sure the following secret is configured in the repository:
-- `PYPI_PUBLISH_PASSWORD`: PyPI API token for authentication
+This workflow uses **OIDC Trusted Publishing** to authenticate with PyPI.
+No long-lived API tokens are required—authentication is handled via GitHub's
+`id-token: write` permission and PyPI's trusted publisher configuration.
+
+> **Note:** Legacy documentation may reference `PYPI_PUBLISH_PASSWORD`. This is
+> no longer used. See [PyPI Trusted Publishing](https://docs.pypi.org/trusted-publishers/)
+> for details on the current authentication method.
 
 ## Example Usage
 

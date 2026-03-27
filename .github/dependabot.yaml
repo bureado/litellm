@@ -8,3 +8,28 @@ updates:
       github-actions:
         patterns:
           - "*"
+
+  # Python dependencies (PyPI)
+  # Added in response to PYSEC-2026-2 supply chain attack
+  - package-ecosystem: "pip"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    open-pull-requests-limit: 10
+    groups:
+      python-dependencies:
+        patterns:
+          - "*"
+        exclude-patterns:
+          - "litellm-*"  # Internal packages
+
+  # npm dependencies for UI dashboard
+  - package-ecosystem: "npm"
+    directory: "/ui/litellm-dashboard"
+    schedule:
+      interval: "weekly"
+    open-pull-requests-limit: 5
+    groups:
+      npm-dependencies:
+        patterns:
+          - "*"

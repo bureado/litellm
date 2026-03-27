@@ -7,23 +7,69 @@ set -e
 
 echo "Starting security scans for LiteLLM..."
 
-# Function to install Trivy and required tools
+# Function to install Trivy with signature verification
+# See: https://trivy.dev/docs/latest/getting-started/signature-verification/
 install_trivy() {
-    echo "Installing Trivy and required tools..."
-    TRIVY_VERSION="0.35.0"
+    echo "Installing Trivy with signature verification..."
+    TRIVY_VERSION="0.68.1"
+    TRIVY_TARBALL="trivy_${TRIVY_VERSION}_Linux-64bit.tar.gz"
+    TRIVY_BUNDLE="${TRIVY_TARBALL}.sigstore.json"
+    
     sudo apt-get update
     sudo apt-get install -y wget jq curl bsdmainutils
-    wget -qO trivy.deb "https://github.com/aquasecurity/trivy/releases/download/v${TRIVY_VERSION}/trivy_${TRIVY_VERSION}_Linux-64bit.deb"
-    sudo dpkg -i trivy.deb
-    rm trivy.deb
-    echo "Trivy ${TRIVY_VERSION} installed successfully"
+    
+    # Install cosign for signature verification (used by both Trivy and Grype)
+    if ! command -v cosign &> /dev/null; then
+        echo "Installing cosign for signature verification..."
+        COSIGN_VERSION="2.4.3"
+        wget -qO /tmp/cosign "https://github.com/sigstore/cosign/releases/download/v${COSIGN_VERSION}/cosign-linux-amd64"
+        chmod +x /tmp/cosign
+        sudo mv /tmp/cosign /usr/local/bin/cosign
+    fi
+    
+    # Download Trivy tarball and sigstore bundle
+    echo "Downloading Trivy ${TRIVY_VERSION}..."
+    wget -q "https://github.com/aquasecurity/trivy/releases/download/v${TRIVY_VERSION}/${TRIVY_TARBALL}"
+    wget -q "https://github.com/aquasecurity/trivy/releases/download/v${TRIVY_VERSION}/${TRIVY_BUNDLE}"
+    
+    # Verify signature using Cosign keyless verification
+    echo "Verifying Trivy signature..."
+    cosign verify-blob-attestation "${TRIVY_TARBALL}" \
+        --bundle "${TRIVY_BUNDLE}" \
+        --certificate-oidc-issuer=https://token.actions.githubusercontent.com \
+        --certificate-identity "https://github.com/aquasecurity/trivy/.github/workflows/reusable-release.yaml@refs/tags/v${TRIVY_VERSION}" \
+        || { echo "ERROR: Trivy signature verification failed!"; exit 1; }
+    
+    echo "Signature verified OK"
+    
+    # Extract and install
+    tar -xzf "${TRIVY_TARBALL}"
+    sudo mv trivy /usr/local/bin/
+    
+    # Cleanup downloaded files (keep cosign for Grype)
+    rm -f "${TRIVY_TARBALL}" "${TRIVY_BUNDLE}"
+    
+    echo "Trivy ${TRIVY_VERSION} installed successfully with verified signature"
 }
 
-# Function to install Grype
+# Function to install Grype with signature verification
+# See: https://oss.anchore.com/docs/installation/grype/
 install_grype() {
-    echo "Installing Grype..."
-    curl -sSfL https://raw.githubusercontent.com/anchore/grype/main/install.sh | sudo sh -s -- -b /usr/local/bin
-    echo "Grype installed successfully"
+    echo "Installing Grype with signature verification..."
+    
+    # Ensure cosign is available (installed by install_trivy or install separately)
+    if ! command -v cosign &> /dev/null; then
+        echo "Installing cosign for signature verification..."
+        COSIGN_VERSION="2.4.3"
+        wget -qO /tmp/cosign "https://github.com/sigstore/cosign/releases/download/v${COSIGN_VERSION}/cosign-linux-amd64"
+        chmod +x /tmp/cosign
+        sudo mv /tmp/cosign /usr/local/bin/cosign
+    fi
+    
+    # Install Grype with signature verification (-v flag)
+    curl -sSfL https://raw.githubusercontent.com/anchore/grype/main/install.sh | sudo sh -s -- -b /usr/local/bin -v
+    
+    echo "Grype installed successfully with verified signature"
 }
 
 # Function to install ggshield
